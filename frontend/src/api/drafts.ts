@@ -31,3 +31,7 @@ export async function approveDraft(draftId: string): Promise<Draft> {
   const response = await apiClient.post<Draft>(`/drafts/${draftId}/approve`);
   return response.data;
 }
+
+export async function deleteAIDraft(draftId: string): Promise<void> {
+  await apiClient.delete(`/drafts/${draftId}`);
+}

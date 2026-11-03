@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 
 import { deleteComposeDraft, listComposeDrafts } from "@/api/composeDrafts";
 import { ApiError } from "@/api/client";
-import { approveDraft, listAIDrafts } from "@/api/drafts";
+import { approveDraft, deleteAIDraft, listAIDrafts } from "@/api/drafts";
 import EmailBodyRenderer from "@/components/email/EmailBodyRenderer";
 import type { ComposeDraft, DraftReview } from "@/types";
 
@@ -56,7 +56,9 @@ function Drafts() {
   }, [loadDrafts]);
 
   async function handleDelete(draftId: string) {
-    if (deletingId) return;
+    if (deletingId || approvingId) return;
+    const draft = drafts.find((item) => item.id === draftId);
+    if (!window.confirm(`Permanently delete "${draft?.subject || "(No subject)"}"?`)) return;
     setDeletingId(draftId);
     try {
       await deleteComposeDraft(draftId);
@@ -69,7 +71,7 @@ function Drafts() {
   }
 
   async function handleApprove(draftId: string) {
-    if (approvingId) return;
+    if (approvingId || deletingId) return;
     setApprovingId(draftId);
     try {
       await approveDraft(draftId);
@@ -78,6 +80,21 @@ function Drafts() {
       setError("Unable to approve and send this draft. Please try again.");
     } finally {
       setApprovingId(null);
+    }
+  }
+
+  async function handleDeleteAIDraft(draftId: string) {
+    if (deletingId || approvingId) return;
+    const draft = aiDrafts.find((item) => item.id === draftId);
+    if (!window.confirm(`Permanently delete the generated reply for "${draft?.email.subject || "(No subject)"}"?`)) return;
+    setDeletingId(draftId);
+    try {
+      await deleteAIDraft(draftId);
+      setAIDrafts((current) => current.filter((item) => item.id !== draftId));
+    } catch {
+      setError("Unable to delete this draft. Please try again.");
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -147,10 +164,18 @@ function Drafts() {
                       <button
                         type="button"
                         onClick={() => void handleApprove(draft.id)}
-                        disabled={approvingId === draft.id}
+                        disabled={approvingId === draft.id || deletingId === draft.id}
                         className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 transition-colors"
                       >
                         {approvingId === draft.id ? "Sending..." : "✓ Approve and Send"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteAIDraft(draft.id)}
+                        disabled={deletingId === draft.id || approvingId === draft.id}
+                        className="rounded-lg bg-red-50 px-4 py-2.5 text-sm font-medium text-red-700 hover:bg-red-100 disabled:opacity-50 transition-colors"
+                      >
+                        {deletingId === draft.id ? "Deleting..." : "Delete"}
                       </button>
                     </div>
                   </div>

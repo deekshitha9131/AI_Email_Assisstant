@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { apiClient } from "./client";
-import { approveDraft, listAIDrafts } from "./drafts";
+import { approveDraft, deleteAIDraft, listAIDrafts } from "./drafts";
 
 vi.mock("./client", () => ({
   apiClient: {
     get: vi.fn(),
     post: vi.fn(),
     patch: vi.fn(),
+    delete: vi.fn(),
   },
 }));
 
@@ -33,5 +34,12 @@ describe("AI draft API", () => {
 
     await expect(approveDraft("draft-1")).resolves.toEqual(payload);
     expect(apiClient.post).toHaveBeenCalledWith("/drafts/draft-1/approve");
+  });
+
+  it("deletes an AI draft through its draft endpoint", async () => {
+    vi.mocked(apiClient.delete).mockResolvedValueOnce({} as never);
+
+    await expect(deleteAIDraft("draft-1")).resolves.toBeUndefined();
+    expect(apiClient.delete).toHaveBeenCalledWith("/drafts/draft-1");
   });
 });

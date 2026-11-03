@@ -3,12 +3,14 @@ import { Link } from "react-router-dom";
 
 import { listSentEmails } from "@/api/sent";
 import { ApiError } from "@/api/client";
+import EmailBodyRenderer from "@/components/email/EmailBodyRenderer";
 import type { SentEmail } from "@/types";
 
 function Sent() {
   const [messages, setMessages] = useState<SentEmail[]>([]);
   const [nextPageToken, setNextPageToken] = useState<string | null>(null);
   const [pageTokens, setPageTokens] = useState<string[]>([]);
+  const [expandedMessageId, setExpandedMessageId] = useState<string | null>(null);
   const [status, setStatus] = useState<"loading" | "success" | "error">("loading");
   const [error, setError] = useState<string | null>(null);
 
@@ -68,19 +70,48 @@ function Sent() {
         {status === "success" && messages.length > 0 && (
           <>
             <div className="space-y-3">
-              {messages.map((message) => (
-                <article key={message.gmail_message_id} className="rounded-lg bg-white p-5 shadow-sm">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="min-w-0">
-                      <p className="truncate font-medium text-gray-900">To {message.recipients.join(", ") || "(No recipient)"}</p>
-                      <p className="truncate text-sm text-gray-700">{message.subject || "(No subject)"}</p>
-                    </div>
-                    <time className="shrink-0 text-xs text-gray-400" dateTime={message.sent_at}>{new Date(message.sent_at).toLocaleString()}</time>
-                  </div>
-                  <p className="mt-3 whitespace-pre-wrap text-sm text-gray-600">{message.body_text || message.snippet || "(No message content)"}</p>
-                  <p className="mt-3 text-xs text-gray-400">Message {message.gmail_message_id} · Thread {message.gmail_thread_id}</p>
-                </article>
-              ))}
+              {messages.map((message) => {
+                const isExpanded = expandedMessageId === message.gmail_message_id;
+                const detailsId = `sent-message-${message.gmail_message_id}`;
+
+                return (
+                  <article key={message.gmail_message_id} className="rounded-lg bg-white shadow-sm">
+                    <button
+                      type="button"
+                      aria-expanded={isExpanded}
+                      aria-controls={detailsId}
+                      onClick={() => setExpandedMessageId(isExpanded ? null : message.gmail_message_id)}
+                      className="flex w-full items-start justify-between gap-4 p-5 text-left hover:bg-gray-50"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium text-gray-900">To {message.recipients.join(", ") || "(No recipient)"}</span>
+                        <span className="block truncate text-sm text-gray-700">{message.subject || "(No subject)"}</span>
+                        <span className="mt-1 block truncate text-sm text-gray-500">{message.snippet || "(No preview)"}</span>
+                      </span>
+                      <time className="shrink-0 text-xs text-gray-400" dateTime={message.sent_at}>{new Date(message.sent_at).toLocaleString()}</time>
+                    </button>
+                    {isExpanded && (
+                      <div id={detailsId} className="border-t border-gray-100 px-5 py-4">
+                        <dl className="mb-4 grid grid-cols-[3rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+                          <dt className="font-medium text-gray-500">From</dt>
+                          <dd className="break-all text-gray-900">{message.sender}</dd>
+                          {message.cc.length > 0 && (
+                            <>
+                              <dt className="font-medium text-gray-500">Cc</dt>
+                              <dd className="break-all text-gray-900">{message.cc.join(", ")}</dd>
+                            </>
+                          )}
+                        </dl>
+                        <EmailBodyRenderer
+                          bodyHtml={message.body_html}
+                          bodyText={message.body_text}
+                          fallback="(No message content)"
+                        />
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
             </div>
             <div className="mt-6 flex items-center justify-between">
               <button type="button" onClick={goToPreviousPage} disabled={pageTokens.length === 0} className="rounded-md bg-gray-100 px-3 py-2 text-sm text-gray-700 disabled:opacity-50">Previous</button>

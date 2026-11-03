@@ -14,8 +14,10 @@ function Inbox() {
     useEmails({ search: searchQuery });
   const [syncStatus, setSyncStatus] = useState("idle");
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [canReconnect, setCanReconnect] = useState(false);
   const [syncMessage, setSyncMessage] = useState("Syncing your emails...");
   const syncedUserId = useRef<string | null>(null);
+  const syncInFlightRef = useRef(false);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   // Reset to first page when search query changes
@@ -34,7 +36,7 @@ function Inbox() {
         return "Gmail access does not include the required permission. Reconnect Gmail and approve Gmail access.";
       case "GMAIL_API_ERROR":
         return error.message;
-      case "GMAIL_SYNC_ALREADY_RUNNING":
+      case "GMAIL_SYNC_IN_PROGRESS":
         return "An inbox sync is already running. Wait for it to finish before starting another.";
       default:
         return error.message || "Inbox sync failed. Check the backend logs for details.";
@@ -42,17 +44,37 @@ function Inbox() {
   }
 
   const syncInitialEmails = useCallback(async () => {
+    if (syncInFlightRef.current) {
+      return;
+    }
+
+    syncInFlightRef.current = true;
     setSyncStatus("syncing");
     setSyncError(null);
+    setCanReconnect(false);
     setSyncMessage("Syncing your emails...");
     try {
       await gmailIncrementalSync();
       setSyncStatus("success");
       refresh();
     } catch (error) {
+      if (error instanceof ApiError && error.code === "GMAIL_SYNC_IN_PROGRESS") {
+        setSyncStatus("success");
+        setSyncMessage("Another inbox sync is already running. The latest updates will appear shortly.");
+        return;
+      }
+
       console.error("Gmail sync failed:", error);
       setSyncStatus("error");
       setSyncError(describeSyncError(error));
+      setCanReconnect(
+        error instanceof ApiError &&
+          ["GMAIL_NOT_CONNECTED", "GMAIL_AUTHENTICATION_FAILED", "GMAIL_PERMISSION_DENIED"].includes(
+            error.code,
+          ),
+      );
+    } finally {
+      syncInFlightRef.current = false;
     }
   }, [refresh]);
 
@@ -122,7 +144,7 @@ function Inbox() {
         {syncStatus === "error" && (
           <div className="bg-red-50 border-l-4 border-red-400 p-4 mb-6">
             <p className="text-red-700">{syncError}</p>
-            {(syncError?.includes("authorization") || syncError?.includes("Connect Gmail")) && (
+            {canReconnect && (
               <a
                 href={loginUrl}
                 className="mt-2 inline-flex items-center px-3 py-2 bg-blue-100 text-blue-800 font-medium rounded-md hover:bg-blue-200"
@@ -130,7 +152,7 @@ function Inbox() {
                 Reconnect Gmail
               </a>
             )}
-            {!syncError?.includes("expired") && (
+            {!canReconnect && (
               <button
                 type="button"
                 onClick={syncInitialEmails}
